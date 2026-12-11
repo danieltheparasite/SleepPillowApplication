@@ -37,53 +37,70 @@ function onStatus(msg){
   if(was!=live.st)render();else paint();
 }
 
-// ---------- habit loop ----------
-function reward(n){
-  if(S.last!==day()){S.streak=S.last===day(1)?S.streak+1:1;S.last=day()}
-  S.xp+=n;save();toast(`+${n} XP · ${S.streak} day streak 🔥`);render()
-}
-function done(k){if(!S.done[k]){S.done[k]=1;S.xp+=10;save();toast('Lesson complete! +10 XP');render()}}
-function toast(t){const d=document.createElement('div');d.className='card';d.style.cssText='position:fixed;left:18px;right:18px;top:50px;background:var(--y);color:#27243a;text-align:center;z-index:9';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2500)}
-
-// ---------- screens ----------
-const opts=(k,list)=>list.map(([v,t])=>`<button class="${S[k]==v?'sel':''}" onclick="set('${k}',${v})">${t}</button>`).join('');
-const range=(k,t,min,max,u)=>`<div class="card">${t}: <b id="v_${k}">${S[k]}</b>${u}<input type="range" aria-label="${t}" min="${min}" max="${max}" value="${S[k]}" oninput="v_${k}.textContent=this.value" onchange="set('${k}',+this.value)"></div>`;
+const quests=['Put the phone away 30 minutes before bed','No caffeine after 2 pm','Dim the room lights','Do one breathing round'];
+const lessons=[['🌙','How long is a typical sleep cycle?',['20 minutes','90 minutes','4 hours'],1],['⏰','What is sleep inertia?',['Grogginess after waking','Trouble falling asleep','Talking in sleep'],0],['☕','Why skip late caffeine?',['It cools you down','It stays active for hours','It causes snoring'],1],['📱','What helps before bed?',['Bright screens','Dim light','Hard exercise'],1],['📅','What keeps your body clock steady?',['Same wake time daily','Long weekend lie-ins','Late naps'],0]];
+//UI
+S.q||={};S.les||=[];S.nights||=[];S.fz??=1;S.goal||=2;
+const win=(t,b)=>`<section class="win"><h2>${t}</h2><div class="body">${b}</div></section>`;
+const btn=(t,fn,c='')=>`<button class="${c}" onclick="${fn}">${t}</button>`;
+const opts=(k,l)=>`<div class="row">${l.map(([v,t])=>btn(t,`set('${k}',${v})`,S[k]==v?'sel':'')).join('')}</div>`;
+const range=(k,t,a,b)=>`<label>${t}: <b>${S[k]}</b><input type="range" min="${a}" max="${b}" value="${S[k]}" onchange="set('${k}',+this.value)"></label>`;
 function set(k,v){S[k]=v;save();sync();render()}
-const Q=[
- ['When should I wake you?',()=>`<input type="time" aria-label="Wake time" value="${S.time}" onchange="S.time=this.value;S.on=1;save();sync()">`],
- ['How strong should the buzz be?',()=>opts('max',[[50,'🪶 Gentle'],[75,'🙂 Medium'],[100,'💪 Strong']])],
- ['How fast should it build up?',()=>opts('ramp',[[3,'🐢 Slowly'],[1,'🚶 Normal'],[.5,'⚡ Quickly']].map(a=>[a[0]<1?1:a[0]==1?2:4,a[1]]))],
- ['Which feeling do you like?',()=>opts('pat',[[0,'➖ Steady'],[1,'💓 Pulse'],[2,'🌊 Wave']])]
-];
-function onboard(){const[q,body]=Q[step];return`<div class="card" style="padding:4px;border:0"><progress style="width:100%" max="4" value="${step+1}"></progress></div><div class="puff"></div><h1>${q}</h1>${body()}<button class="go" onclick="next()">CONTINUE</button>`}
-function next(){if(step==0){S.on=1}if(++step>=Q.length){S.onb=1;done('setup');sync()}save();render()}
-const step_=(k,n,t,d,fn)=>`<button class="step ${S.done[k]?'done':''}" onclick="${fn}"><b>${S.done[k]?'✓':n}</b><span>${t}<small>${d}</small></span></button>`;
-const icon=d=>`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg>`;
-function drag(el){let x=0,y=0,px,py;el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);px=e.clientX-x;py=e.clientY-y};el.onpointermove=e=>{if(el.hasPointerCapture(e.pointerId)){x=e.clientX-px;y=e.clientY-py;el.style.translate=x+'px '+y+'px'}}}
-const views={
- home:()=>live.st?`<div class="puff ring"></div><h1>${live.st==1?'Good morning!':'Five more minutes…'}</h1><p>Get up without snoozing for +20 XP</p><button class="go" onclick="send('X')">I’m up</button>${live.st==1?`<button onclick="send('Z')">Snooze (+5 XP only)</button>`:''}`
-  :`<h1>Hey, I’m Puff and I wake you up gently :)</h1><div class="puff"></div><div class="bits" aria-hidden="true"><span>⏰</span><span>🌙</span><span>✏️</span><span>🧦</span></div>
-  <div class="card"><h2>About your night</h2>Wake time: ${S.on?S.time:'alarm off'}<br>Strength: ${S.max}%<br>Feeling: ${['steady','pulse','wave'][S.pat]}<br>Streak: ${S.streak} days</div>
-  <div class="card book"><h2>Process</h2>${step_('pair',1,'Getting to know you','Connect your pillow',"go('pillow')")}${step_('test',2,'Feel the buzz','Try each motor',"go('pillow')")}${step_('fit',3,'Fit to your head','Rest and calibrate',"go('pillow')")}${step_('night',4,'Good night','Tonight’s check-in','bed()')}</div>`,
- pillow:()=>connected()?`<h1>Your pillow</h1><div class="row zones">${['Left','Centre','Right'].map((n,i)=>`<div><i></i><span>${n}</span></div>`).join('')}</div><p id="where"></p><div class="row">${[0,1,2].map(i=>`<button onclick="send('M,${i}');done('test')">Buzz ${i+1}</button>`).join('')}</div><button class="pri" onclick="calibrate()">Rest your head, then tap to fit</button>${demo?'<button onclick="dst=1;go(\'home\')">Demo: ring alarm</button>':''}`
-  :`<div class="puff"></div><h1>Let’s find your pillow</h1><p>Power it on and keep your phone close.</p><button class="go" onclick="connect()">CONNECT</button><button onclick="startDemo()">Try demo (no hardware)</button>`,
- tune:()=>`<h1>Make it yours</h1><div class="card"><input type="time" aria-label="Wake time" value="${S.time}" onchange="set('time',this.value)"><div class="row">${opts('on',[[1,'Alarm on'],[0,'Off']])}</div></div>${range('max','Strength',30,100,'%')}${range('ramp','Seconds per step up',1,10,' s')}<div class="card">Pattern<div class="row">${opts('pat',[[0,'Steady'],[1,'Pulse'],[2,'Wave']])}</div></div><div class="card">Where to buzz (Wave uses all)<div class="row">${opts('mode',[[-1,'Follow me'],[0,'L'],[1,'C'],[2,'R'],[3,'All']])}</div></div>${range('thr','Head detection level',5,80,'%')}`
-};
-function calibrate(){const p=Math.max(...live.l);if(p<10)return toast('I can’t feel your head yet');done('fit');set('thr',Math.max(5,Math.min(80,Math.round(p*.6))))}
-function bed(){if(!connected())return go('pillow');sync();set('on',1);if(S.bed!==day()){S.bed=day();S.done.night=1;reward(10)}}
-function go(t){tab=t;render()}
-function paint(){
-  document.querySelectorAll('.zones div').forEach((d,i)=>{d.className=live.z==i?'on':'';d.firstChild.style.height=Math.min(100,live.l[i])+'%'});
-  const w=$('#where');if(w)w.textContent=live.z<0?'No head detected':'Head is on the '+['left','centre','right'][live.z];
+let tt;function toast(t){$('#toast').textContent=t;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',2500)}
+function reward(n){
+  if(S.last!==day()){
+    const saved=S.last===day(2)&&S.fz>0;if(saved)S.fz--;
+    S.streak=S.last===day(1)||saved?S.streak+1:1;S.last=day();
+    if(S.streak%7==0)S.fz=Math.min(2,S.fz+1);
+  }
+  if(S.night&&n!=10){S.nights=[...S.nights,{d:day(),h:Math.min(14,(Date.now()-S.night)/36e5)}].slice(-30);S.night=0}
+  S.xp+=n;save();toast(`+${n} XP. ${S.streak}-day streak`);render()
 }
+function done(k){if(!S.done[k]){S.done[k]=1;S.xp+=10;save();toast('Step complete. +10 XP');render()}}
+function go(t){tab=t;render()}
+function bed(){if(!connected())return go('alarm');S.on=1;S.night=Date.now();sync();if(S.bed!==day()){S.bed=day();S.done.night=1;reward(10)}else{save();render()}}
+function calibrate(){const p=Math.max(...live.l);if(p<10)return toast('No head detected. Rest on the pillow, then tap again.');done('fit');set('thr',Math.max(5,Math.min(80,Math.round(p*.6))))}
+function quest(i){const q=S.q[day()]||=[];if(!q.includes(i)){q.push(i);S.xp+=5;if(q.length==S.goal)toast('Daily goal met');save();render()}}
+let li=0;function answer(i){if(i!=lessons[li][3])return toast('Not quite. Try another answer.');if(!S.les.includes(li)){S.les.push(li);S.xp+=10;save()}toast('Correct');li=(li+1)%lessons.length;render()}
+let ac,src,sound='',vol=.3,gain,off;
+function quiet(){src&&src.stop();src=null;sound='';clearTimeout(off)}
+function play(n){
+  const was=sound;quiet();if(was===n)return render();
+  ac||=new AudioContext();ac.resume();
+  const b=ac.createBuffer(1,ac.sampleRate*8,ac.sampleRate),d=b.getChannelData(0);let l=0,p=0;
+  for(let i=0;i<d.length;i++){const w=Math.random()*2-1;l=(l+.02*w)/1.02;p=.95*p+.05*w;
+    d[i]=n=='White'?w*.4:n=='Pink'?p*3+w*.05:n=='Brown'?l*3:l*3*(.6+.4*Math.sin(i/ac.sampleRate*Math.PI/4))}
+  src=ac.createBufferSource();src.buffer=b;src.loop=true;gain=ac.createGain();gain.gain.value=vol;src.connect(gain).connect(ac.destination);src.start();
+  sound=n;off=setTimeout(()=>{quiet();render()},18e5);render()
+}
+let br,bt='In 4, hold 7, out 8';
+function breathe(){clearInterval(br);let t=0;br=setInterval(()=>{const s=t++%19;bt=t>76?'Done. Sleep well.':s<4?'Breathe in '+(4-s):s<11?'Hold '+(11-s):'Breathe out '+(19-s);if(t>76)clearInterval(br);const e=$('#bt');if(e)e.textContent=bt},1000)}
+const steps=[['pair','Connect your pillow',"go('alarm')"],['test','Test each motor',"go('alarm')"],['fit','Fit to your head',"go('alarm')"],['night','Start tonight',"bed()"]];
+const views={
+home(){
+  if(live.st)return win(live.st==1?'Good morning':'Snoozing',btn('I’m up (+'+(snoozed?5:20)+' XP)',"send('X')",'go wide')+(live.st==1?btn('Snooze 5 minutes',"send('Z')",'wide'):''));
+  const nx=steps.findIndex(s=>!S.done[s[0]]),q=S.q[day()]||[];
+  return win('Tonight’s path',`<div class="path">${steps.map(([k,t,f],i)=>`<div>${btn(S.done[k]?'✓':i+1,f,'node '+(S.done[k]?'done':i==nx?'next':''))}<p>${t}</p></div>`).join('')}</div>`)+
+  win(`Wind down ${Math.min(q.length,S.goal)}/${S.goal}`,`<progress max="${S.goal}" value="${q.length}"></progress>`+quests.map((t,i)=>btn((q.includes(i)?'✓ ':'')+t,`quest(${i})`,'wide '+(q.includes(i)?'sel':''))).join('')+'<p>Your daily goal</p>'+opts('goal',[[1,'Light'],[2,'Steady'],[4,'Full']]))
+},
+alarm(){
+  const[h,m]=S.time.split(':'),at=c=>new Date(2000,0,2,h,m-c*90-15).toTimeString().slice(0,5);
+  return win('Wake me at',`<input type="time" aria-label="Wake time" value="${S.time}" onchange="set('time',this.value)">`+opts('on',[[1,'Alarm on'],[0,'Off']])+`<p>Sleep at ${at(6)} or ${at(5)} for full cycles.</p>`)+
+  win('Pillow',connected()?`<div class="row zones">${['Left','Centre','Right'].map(n=>`<div><i></i><span>${n}</span></div>`).join('')}</div><div class="row">${[0,1,2].map(i=>btn('Buzz '+(i+1),`send('M,${i}');done('test')`)).join('')}</div>`+btn('Fit to my head','calibrate()','wide')+(demo?btn('Demo: ring alarm',"dst=1;go('home')",'wide'):''):btn('Connect pillow','connect()','go wide')+btn('Try the demo','startDemo()','wide'))+
+  win('Vibration',range('max','Strength %',30,100)+range('ramp','Seconds per step up',1,10)+'<p>Pattern</p>'+opts('pat',[[0,'Steady'],[1,'Pulse'],[2,'Wave']])+'<p>Where (Wave uses all)</p>'+opts('mode',[[-1,'Follow me'],[0,'L'],[1,'C'],[2,'R'],[3,'All']])+range('thr','Head detection %',5,80))
+},
+sounds:()=>win('Sound masking',`<div class="row">${['Pink','White','Brown','Ocean'].map(n=>btn(n,`play('${n}')`,sound==n?'sel':'')).join('')}</div><input type="range" aria-label="Volume" max="1" step=".05" value="${vol}" oninput="vol=+this.value;if(gain)gain.gain.value=vol"><p>Plays from your phone and stops after 30 minutes.</p>`)+win('4-7-8 breathing',`<p class="px" id="bt">${bt}</p>`+btn('Start','breathe()','wide')),
+learn:()=>win(`Sleep lessons ${S.les.length}/${lessons.length}`,`<progress max="${lessons.length}" value="${S.les.length}"></progress><p>${lessons[li][0]} ${lessons[li][1]}</p>`+lessons[li][2].map((t,i)=>btn(t,`answer(${i})`,'wide')).join('')),
+me:()=>win('Your streak',`<p class="px">${S.streak} days. ${S.fz} streak freeze${S.fz==1?'':'s'} ready.</p><p>A freeze covers one missed day. Earn one every 7 days.</p>`)+win('Recent nights',S.nights.length?`<div class="chart">${S.nights.slice(-7).map(n=>`<i style="height:${n.h*7}%" title="${n.h.toFixed(1)} h"></i>`).join('')}</div><p>Last: ${S.nights.at(-1).h.toFixed(1)} h in bed</p>`:'Tap “Start tonight” to log your first night.')+win('Badges',[['First night',S.nights.length],['7-day streak',S.streak>=7],['All lessons',S.les.length==lessons.length]].map(([t,ok])=>`<p>${ok?'🏅':'🔒'} ${t}</p>`).join(''))
+};
+function paint(){document.querySelectorAll('.zones div').forEach((d,i)=>{d.className=live.z==i?'on':'';d.firstChild.style.height=Math.min(100,live.l[i])+'%'})}
 function render(){
-  if(S.last&&S.last!==day()&&S.last!==day(1))S.streak=0;
+  if(S.last&&S.last!==day()&&S.last!==day(1)&&!(S.last===day(2)&&S.fz))S.streak=0;
   if(S.done.night&&S.bed!==day())delete S.done.night;
-  $('#st').textContent=S.streak;$('#xp').textContent=S.xp;$('#link').textContent=cmd?'🟢 Connected':demo?'🟡 Demo':'⚪ Not connected';
-  $('#m').innerHTML=S.onb?views[tab]():onboard();
-  $('#nav').style.display=S.onb?'flex':'none';
-  $('#nav').innerHTML=[['home','Today','M5 15L16 5l11 10M8 13v14h16V13M14 27v-7h5v7'],['pillow','Pillow','M4 8q12 5 24 0q-4 8 0 17q-12-4-24 0q4-8 0-17z'],['tune','Tune','M5 9h13M24 9h3M5 23h3M14 23h13M21 6v6M11 20v6']].map(([k,t,d])=>`<button class="${tab==k?'sel':''}" onclick="go('${k}')">${icon(d)}${t}</button>`).join('');
-  document.querySelectorAll('.bits span').forEach(drag);
+  if(live.st==1&&src)quiet();
+  $('#st').textContent=S.streak;$('#xp').textContent=S.xp;$('#link').textContent=cmd?'Connected':demo?'Demo':'Not connected';
+  $('#m').innerHTML=views[tab]();
+  $('#nav').innerHTML=[['home','Today'],['alarm','Alarm'],['sounds','Sounds'],['learn','Learn'],['me','Me']].map(([k,t])=>btn(t,`go('${k}')`,tab==k?'sel':'')).join('');
   paint();
 }
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
