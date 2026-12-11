@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.sleeppillowapplication_app.twa",
+        "sha256_cert_fingerprints": ["6F:52:28:87:1F:06:88:54:26:65:E6:69:06:BE:EA:2B:5E:42:55:B4:FB:3B:0B:C1:D1:BB:3D:08:35:E9:F9:6E"]
+      }
+    }]
